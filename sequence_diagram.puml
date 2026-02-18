@@ -1,0 +1,45 @@
+@startuml
+actor User
+participant "CLI Chat app" as CLI
+participant "MCP Client" as MCPClient
+participant "MCP Server" as MCPServer
+participant "Claude (LLM)" as Claude
+participant "Micro:bit command sender" as Sender
+participant "Micro:bit Robot" as Robot
+
+== User asks to move the robot ==
+User -> CLI: "Move robot forward for 1000ms"
+CLI -> MCPClient: I need a list of tools to send to the "Claude (LLM)"
+MCPClient -> MCPServer: ListToolsRequest()
+MCPServer --> MCPClient: ListToolsResponse
+MCPClient --> CLI: Here are the tools
+CLI -> Claude: Query + Tools
+Claude --> CLI: ToolUse: move_robot_forward{time:1000}
+
+CLI -> MCPClient: Please run this tools with these args: call_tool("move_robot_forward",{time:1000})
+MCPClient -> MCPServer: call_tool(move_robot_forward,time=1000)
+
+MCPServer -> Sender: <<Serial>> send_command("forward:1000")
+Sender -> Robot:<<Radio (wireless)>> send_command("forward:1000")
+
+Robot -> Robot: Decode command and execute command\nto move the robot forward for 1000ms
+
+Robot --> Sender: <<Radio (wireless)>> return "ok"
+Sender --> MCPServer: <<Serial>> return "ok"
+
+MCPServer --> MCPClient: CallToolResult(content="ok")
+MCPClient --> CLI: Here's the result of running the tool: "ok"
+
+CLI -> Claude: toolResult "ok"
+Claude --> CLI: Final assistant text\n(e.g., "Robot moved forward for 1000ms")
+CLI --> User: Display response\n(e.g., "Robot moved forward for 1000ms")
+
+== Optional error path ==
+alt Timeout / serial error
+Sender --> MCPServer: "ERROR: TIMEOUT"\nor "ERROR: SerialException ..."
+MCPServer --> MCPClient: isError=true, content=error text
+MCPClient --> CLI: tool result error
+CLI --> User: Show error
+end
+
+@enduml
